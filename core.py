@@ -6,15 +6,16 @@ HOST = os.getenv("SOHOKARI_HOST", "http://127.0.0.1:11535")  # own port, no clas
 MODEL = os.getenv("SOHOKARI_MODEL", "gemma3:4b")
 MAX_FILE = 5000
 TEMPLATES = {
-    "ইমেইল লেখা": "[বিষয়] নিয়ে [প্রাপক]-কে একটি ভদ্র ইমেইল লিখুন।",
-    "আবেদনপত্র": "[কারণ] জানিয়ে [কর্তৃপক্ষ] বরাবর একটি আনুষ্ঠানিক আবেদনপত্র লিখুন।",
-    "ইংরেজিতে অনুবাদ": "নিচের লেখাটি সহজ ইংরেজিতে অনুবাদ করুন:\n\n[লেখা]",
-    "সারসংক্ষেপ": "সংযুক্ত লেখাটি ৫টি পয়েন্টে সহজ বাংলায় সারসংক্ষেপ করুন।",
-    "ফেসবুক পোস্ট": "[পণ্য/সেবা] নিয়ে একটি আকর্ষণীয় ফেসবুক পোস্ট লিখুন।",
+    "Write an email": "Write a polite email to [recipient] about [subject].",
+    "Formal application": "Write a formal application to [authority] explaining [reason].",
+    "Translate to English": "Translate the text below into simple English:\n\n[text]",
+    "Summarize": "Summarize the attached text in 5 simple points.",
+    "Social media post": "Write an attractive social media post about [product or service].",
 }
+SUGGESTED = ["gemma3:1b", "gemma3:4b", "qwen2.5:3b", "llama3.2:3b"]
 
 def templates():
-    f = DATA / "templates.json"
+    f = DATA / "templates_en.json"
     try:
         if not f.exists():
             DATA.mkdir(parents=True, exist_ok=True)
@@ -38,10 +39,10 @@ def read_file(path):
     elif ext in (".txt", ".md", ".csv"):
         text = p.read_text(encoding="utf-8-sig", errors="replace")
     else:
-        raise ValueError("শুধু PDF, DOCX, TXT, MD, CSV ফাইল দেওয়া যাবে")
+        raise ValueError("Only PDF, DOCX, TXT, MD and CSV files are supported")
     text = text.strip()
     if not text:
-        raise ValueError("ফাইলে কোনো লেখা পাওয়া যায়নি (স্ক্যান করা ছবি হতে পারে)")
+        raise ValueError("No text found in the file (it may be a scanned image)")
     return text[:MAX_FILE], len(text) > MAX_FILE
 
 class History:
@@ -95,19 +96,33 @@ def start_server():
             return proc
         time.sleep(0.5)
     proc.kill()
-    raise RuntimeError("AI ইঞ্জিন চালু হয়নি")
+    raise RuntimeError("The AI engine did not start")
 
-def has_model():
+def installed():
     with _call("/api/tags") as r:
-        return any(m["name"] == MODEL for m in json.load(r)["models"])
+        return sorted(m["name"] for m in json.load(r)["models"])
 
-def pull():
-    for i in _stream("/api/pull", {"model": MODEL}):
+def full_name(name):
+    return name if ":" in name.split("/")[-1] else name + ":latest"
+
+def load_model():
+    try:
+        return json.loads((DATA / "settings.json").read_text(encoding="utf-8"))["model"]
+    except (OSError, ValueError, KeyError):
+        return MODEL
+
+def save_model(name):
+    DATA.mkdir(parents=True, exist_ok=True)
+    (DATA / "settings.json").write_text(json.dumps({"model": name}), encoding="utf-8")
+
+def pull(model):
+    for i in _stream("/api/pull", {"model": model}):
         total = i.get("total")
-        yield f"মডেল নামছে: {i.get('completed', 0) * 100 // total}%" if total else "মডেল প্রস্তুত হচ্ছে..."
+        yield (f"Downloading {model}: {i.get('completed', 0) * 100 // total}%"
+               if total else f"{model}: {i.get('status', 'preparing')}")
 
-def chat(prompt):
-    body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}],
+def chat(model, prompt):
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "options": {"num_ctx": 4096}}
     for i in _stream("/api/chat", body):
         yield i.get("message", {}).get("content", "")

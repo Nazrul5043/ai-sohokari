@@ -1,6 +1,6 @@
 [Setup]
 AppName=AI Sohokari
-AppVersion=0.1
+AppVersion=0.2
 DefaultDirName={localappdata}\Programs\AISohokari
 PrivilegesRequired=lowest
 MinVersion=10.0

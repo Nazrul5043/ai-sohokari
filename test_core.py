@@ -12,22 +12,22 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
         if self.path == "/api/pull": self.reply({"total": 10, "completed": 5})
-        else: self.reply({"message": {"content": "হ্যা"}}, {"message": {"content": "লো"}})
+        else: self.reply({"message": {"content": "Hel"}}, {"message": {"content": "lo"}})
 
 class T(unittest.TestCase):
     def test_api(self):
         s = HTTPServer(("127.0.0.1", 0), Fake)
         threading.Thread(target=s.serve_forever, daemon=True).start()
         core.HOST = f"http://127.0.0.1:{s.server_port}"
-        self.assertTrue(core.running() and core.has_model())
-        self.assertIn("50%", next(core.pull()))
-        self.assertEqual("".join(core.chat("hi")), "হ্যালো")
+        self.assertTrue(core.running() and core.full_name(core.MODEL) in core.installed())
+        self.assertIn("50%", next(core.pull("x")))
+        self.assertEqual("".join(core.chat("x", "hi")), "Hello")
         s.shutdown(); s.server_close()
     def test_history_and_files(self):
         h = core.History(":memory:"); h.add("p", "a")
         self.assertEqual(h.all()[0][1:], ("p", "a")); h.clear(); self.assertEqual(h.all(), [])
         with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "a.txt"; f.write_text("ক" * 6000, encoding="utf-8")
+            f = Path(d) / "a.txt"; f.write_text("a" * 6000, encoding="utf-8")
             text, cut = core.read_file(f)
             self.assertEqual((len(text), cut), (core.MAX_FILE, True))
             self.assertRaises(ValueError, core.read_file, Path(d) / "a.exe")
